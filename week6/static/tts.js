@@ -7,6 +7,8 @@ const result = document.querySelector("#tts-result");
 const canvas = document.querySelector("#waveform");
 const audio = document.querySelector("#audio");
 const download = document.querySelector("#wav-download");
+const lang = document.documentElement.lang;
+const messages = JSON.parse(document.querySelector("#tts-messages").textContent);
 const genderSelect = document.querySelector("#voice-gender");
 const voiceSelect = document.querySelector("#voice");
 const effectSelect = document.querySelector("#audio-effect");
@@ -20,11 +22,13 @@ function updateVoiceOptions() {
   voiceSelect.value = lastVoiceByGender.get(gender) || options[0].value;
 }
 
-updateVoiceOptions();
-genderSelect.addEventListener("change", updateVoiceOptions);
-voiceSelect.addEventListener("change", () => {
-  lastVoiceByGender.set(genderSelect.value, voiceSelect.value);
-});
+if (genderSelect) {
+  updateVoiceOptions();
+  genderSelect.addEventListener("change", updateVoiceOptions);
+  voiceSelect.addEventListener("change", () => {
+    lastVoiceByGender.set(genderSelect.value, voiceSelect.value);
+  });
+}
 
 document.querySelectorAll("[data-guide]").forEach((button) => {
   button.addEventListener("click", () => {
@@ -32,7 +36,7 @@ document.querySelectorAll("[data-guide]").forEach((button) => {
     document.querySelectorAll("[data-guide]").forEach((place) => {
       place.setAttribute("aria-pressed", String(place === button));
     });
-    status.textContent = "선택한 장소의 문장을 불러왔습니다. 음성 만들기를 눌러 새 WAV를 생성하세요.";
+    status.textContent = messages.guide;
   });
 });
 
@@ -80,13 +84,15 @@ form.addEventListener("submit", async function (event) {
   event.preventDefault();
   const data = {
     text: document.querySelector("#text").value,
+    lang,
     voice: voiceSelect.value,
     effect: effectSelect.value,
     length_scale: Number(document.querySelector("#length-scale").value)
   };
-  const voiceLabel = genderSelect.selectedOptions[0].textContent + " · " +
-    voiceSelect.selectedOptions[0].textContent + " · " +
-    effectSelect.selectedOptions[0].textContent;
+  const voiceLabel = [genderSelect, voiceSelect, effectSelect]
+    .filter(Boolean)
+    .map((select) => select.selectedOptions[0].textContent)
+    .join(" · ");
   audio.pause();
   audio.removeAttribute("src");
   audio.load();
@@ -97,7 +103,7 @@ form.addEventListener("submit", async function (event) {
   if (audioURL) URL.revokeObjectURL(audioURL);
   audioURL = null;
   controls.disabled = true;
-  status.textContent = "Processing... 서버가 WAV를 생성하고 있습니다.";
+  status.textContent = messages.processing;
 
   try {
     const response = await fetch("/api/tts", {
@@ -114,7 +120,7 @@ form.addEventListener("submit", async function (event) {
       throw new Error(message);
     }
     if (!(response.headers.get("Content-Type") || "").includes("audio/wav")) {
-      throw new Error("서버가 WAV 대신 다른 응답을 보냈습니다.");
+      throw new Error(messages.unexpected);
     }
     const blob = await response.blob();
     const context = new (window.AudioContext || window.webkitAudioContext)();
@@ -125,11 +131,12 @@ form.addEventListener("submit", async function (event) {
       await context.close();
     }
     if (!Number.isFinite(buffer.duration) || buffer.duration <= 0) {
-      throw new Error("음성 길이를 확인할 수 없습니다.");
+      throw new Error(messages.invalid_duration);
     }
+    const processingTime = response.headers.get("X-Processing-Ms");
     document.querySelector("#tts-time").textContent =
-      (response.headers.get("X-Processing-Ms") || "측정 불가") + " ms";
-    document.querySelector("#tts-duration").textContent = buffer.duration.toFixed(2) + "초";
+      processingTime ? processingTime + " ms" : messages.unavailable;
+    document.querySelector("#tts-duration").textContent = buffer.duration.toFixed(2) + messages.seconds;
     document.querySelector("#tts-size").textContent = (blob.size / 1024).toFixed(1) + " KiB";
     document.querySelector("#tts-result-voice").textContent = voiceLabel;
     result.hidden = false;
@@ -140,11 +147,11 @@ form.addEventListener("submit", async function (event) {
     audio.hidden = false;
     download.href = audioURL;
     download.hidden = false;
-    status.textContent = "완료 · WAV를 받아 파형을 그렸습니다.";
+    status.textContent = messages.complete;
   } catch (error) {
     result.hidden = true;
     decodedAudio = null;
-    status.textContent = "음성을 확인하지 못했습니다. " + error.message;
+    status.textContent = messages.failed + " " + error.message;
   } finally {
     controls.disabled = false;
   }

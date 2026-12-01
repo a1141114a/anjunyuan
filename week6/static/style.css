@@ -3,3 +3,21 @@
 .guide-places { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 12px 0; }
 .guide-places button { background: #eaf3ff; color: #19446b; text-align: left; border: 1px solid #c3d7e9; }
 .guide-places button[aria-pressed="true"] { background: #19446b; color: white; }
+.tts-languages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tts-languages a {
+  padding: 6px 12px;
+  border: 1px solid #c3d7e9;
+  border-radius: 8px;
+  text-decoration: none;
+}
+.tts-languages a[aria-current="page"] {
+  background: #19446b;
+  border-color: #19446b;
+  color: white;
+}
+.tts-languages a:hover { text-decoration: underline; }
+#tts-controls { min-inline-size: 0; }

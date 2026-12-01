@@ -1,41 +1,81 @@
 <!doctype html>
-<html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>문장이 목소리가 되는 서버</title><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"><script src="{{ url_for('static', filename='tts.js', v='effects-1') }}" defer></script></head>
-<body><main>
-<header><p class="eyebrow">MY CAMPUS MUSEUM · WP WEEK 06</p><h1>세 장소, 세 문장의 영어 안내</h1><p>캠퍼스 방문자를 위한 영어 안내입니다. 장소를 선택하고 음성을 만들면 Flask 서버의 Piper 모델이 WAV를 생성합니다. 결과를 파형과 숫자로도 확인할 수 있습니다.</p></header>
-<section><form id="tts-form"><fieldset id="tts-controls">
-<h2>안내할 장소 선택</h2>
-<div class="guide-places">
-<button type="button" data-guide="Welcome to Veritas Hall and the central library. Take a quiet moment to read and explore.">01 · 베리타스관 / 중앙도서관</button>
-<button type="button" data-guide="Welcome to Sky Garden. Enjoy a peaceful break and the greenery around you.">02 · 하늘동산</button>
-<button type="button" data-guide="Welcome to the Sacred Heart Chapel. Please keep your voice low and respect this quiet space.">03 · 예수성심성당</button>
-</div>
-<p class="muted">장소 버튼으로 문장을 불러온 뒤 직접 수정할 수 있습니다. 영어 음성 모델이므로 영어로 입력하세요.</p>
-<label for="text">영어 문장 · 1~300자</label><textarea id="text" name="text" rows="5" maxlength="300" required>Welcome to Veritas Hall and the central library. Take a quiet moment to read and explore.</textarea>
-<label for="voice-gender">목소리</label><select id="voice-gender">
-<option value="female" selected>여성</option>
-<option value="male">남성</option>
-</select>
-<label for="voice">음색</label><select id="voice" name="voice">
-{% for voice_id, voice in voices.items() %}
-<option value="{{ voice_id }}" data-gender="{{ voice.gender }}"{% if voice_id == default_voice %} selected{% endif %}>{{ voice.label }}</option>
-{% endfor %}
-</select>
-<label for="length-scale">읽기 속도</label><select id="length-scale"><option value="0.8">조금 빠르게</option><option value="1.0" selected>보통</option><option value="1.25">천천히</option></select>
-<label for="audio-effect">음성 효과</label><select id="audio-effect" name="effect">
-{% for effect_id, label in effects.items() %}
-<option value="{{ effect_id }}">{{ label }}</option>
-{% endfor %}
-</select>
-<div class="actions"><button id="speak">Generate Speech · 음성 만들기</button></div>
-</fieldset></form><p id="tts-status" role="status">문장을 입력하고 버튼을 누르세요. 처음 요청은 모델 로딩 때문에 더 오래 걸릴 수 있습니다.</p>
-<div id="tts-result" hidden>
-<h2>서버가 만든 음성의 파형</h2>
-<p id="tts-result-voice"></p>
-<canvas id="waveform" width="900" height="240" role="img" aria-label="서버가 생성한 WAV의 음량 변화를 나타내는 파형">이 브라우저는 Canvas를 지원하지 않습니다.</canvas>
-<dl class="audio-metrics"><div><dt>서버 생성 시간</dt><dd id="tts-time">—</dd></div><div><dt>음성 길이</dt><dd id="tts-duration">—</dd></div><div><dt>WAV 파일 크기</dt><dd id="tts-size">—</dd></div></dl>
-<p class="muted">파형은 브라우저가 받은 WAV를 분석해 그립니다. 아래 재생과 다운로드는 선택 사항입니다.</p>
-<audio id="audio" controls hidden></audio><p><a id="wav-download" download="speech.wav" hidden>WAV 내려받기</a></p>
-</div>
-<p><a href="/">이미지 실험실로 돌아가기</a></p></section>
-</main></body></html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ ui.title }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='languages-1') }}">
+  <script src="{{ url_for('static', filename='tts.js', v='languages-1') }}" defer></script>
+</head>
+<body>
+<main>
+  <header>
+    <p class="eyebrow">MY CAMPUS MUSEUM · WP WEEK 06</p>
+    <nav class="tts-languages" aria-label="{{ ui.language }}">
+      {% for code, name in languages.items() %}
+      <a lang="{{ code }}" hreflang="{{ code }}" href="{{ url_for('speech.tts_page', lang=code) }}"{% if code == lang %} aria-current="page"{% endif %}>{{ name }}</a>
+      {% endfor %}
+    </nav>
+    <h1>{{ ui.title }}</h1>
+    <p>{{ ui.intro }}</p>
+  </header>
+  <section>
+    <form id="tts-form">
+      <fieldset id="tts-controls">
+        <h2>{{ ui.places }}</h2>
+        <div class="guide-places">
+          {% for name, script in ui.guides %}
+          <button type="button" data-guide="{{ script }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ name }}</button>
+          {% endfor %}
+        </div>
+        <p class="muted">{{ ui.guide_help }}</p>
+        <label for="text">{{ ui.text }}</label>
+        <textarea id="text" name="text" rows="5" maxlength="300" required>{{ ui.guides[0][1] }}</textarea>
+        {% if show_gender %}
+        <label for="voice-gender">{{ ui.gender }}</label>
+        <select id="voice-gender">
+          {% for value, label in ui.genders.items() %}
+          <option value="{{ value }}"{% if value == voices[default_voice].gender %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        {% endif %}
+        <label for="voice">{{ ui.voice }}</label>
+        <select id="voice" name="voice">
+          {% for voice_id, voice in voices.items() %}
+          <option value="{{ voice_id }}" data-gender="{{ voice.gender }}"{% if voice_id == default_voice %} selected{% endif %}>{{ voice.label }}</option>
+          {% endfor %}
+        </select>
+        <label for="length-scale">{{ ui.speed }}</label>
+        <select id="length-scale">
+          {% for value, label in ui.speeds.items() %}
+          <option value="{{ value }}"{% if value == "1.0" %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <label for="audio-effect">{{ ui.effect }}</label>
+        <select id="audio-effect" name="effect">
+          {% for value, label in ui.effects.items() %}
+          <option value="{{ value }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+        <div class="actions"><button id="speak">{{ ui.generate }}</button></div>
+      </fieldset>
+    </form>
+    <p id="tts-status" role="status">{{ ui.ready }}</p>
+    <div id="tts-result" hidden>
+      <h2>{{ ui.waveform }}</h2>
+      <p id="tts-result-voice"></p>
+      <canvas id="waveform" width="900" height="240" role="img" aria-label="{{ ui.wave_help }}"></canvas>
+      <dl class="audio-metrics">
+        <div><dt>{{ ui.server_time }}</dt><dd id="tts-time">—</dd></div>
+        <div><dt>{{ ui.duration }}</dt><dd id="tts-duration">—</dd></div>
+        <div><dt>{{ ui.size }}</dt><dd id="tts-size">—</dd></div>
+      </dl>
+      <audio id="audio" controls hidden></audio>
+      <p><a id="wav-download" download="speech.wav" hidden>{{ ui.download }}</a></p>
+    </div>
+    <p><a href="{{ url_for('index') }}">{{ ui.back }}</a></p>
+  </section>
+</main>
+<script id="tts-messages" type="application/json">{{ ui.client | tojson }}</script>
+</body>
+</html>

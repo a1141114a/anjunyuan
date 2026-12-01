@@ -8,17 +8,25 @@ from threading import Lock
 from time import perf_counter
 from urllib.request import urlopen
 import os
+import re
 import wave
 
 import numpy as np
 from flask import Blueprint, current_app, render_template, request, send_file
+
+from tts_locale import ERRORS, LANGUAGE_NAMES, LOCALES
 
 tts_blueprint = Blueprint("speech", __name__)
 loaded_model = None
 voice = None
 voice_lock = Lock()
 MODEL_DIR = Path(__file__).parent / "models"
-DEFAULT_VOICE = "lessac"
+DEFAULT_VOICES = {"zh": "huayan", "ko": "kss", "en": "lessac"}
+SCRIPT_PATTERNS = {
+    "zh": re.compile(r"[\u3400-\u9fff\U00020000-\U000323af]"),
+    "ko": re.compile(r"[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]"),
+    "en": re.compile(r"[a-zA-Z]"),
+}
 MODEL_REPOSITORY = "https://huggingface.co/rhasspy/piper-voices/resolve/"
 MODELS = {
     "lessac": (
@@ -33,18 +41,26 @@ MODELS = {
         "483303e294947a3ec2f910ea96093d876e1640f5772e9d89e511d6c82c667286",
         "bf71327dc9d2cd93e805f7887d519970d72c60a481f6a710c81484b7b40e1b68",
     ),
+    "huayan": (
+        "a2a2ad2739cb8a08e4fca97d6d08cd635d8333b7/zh/zh_CN/huayan/x_low/",
+        "zh_CN-huayan-x_low.onnx",
+        "d30b143fac66d821a1285aa013295adf5cd129d3cc11d70334e51c7b20662c37",
+        "5521dcb09adf68a9bee289032f7f5af18d29bff020953429b5d223ec1f881816",
+    ),
+    "kss": (
+        "a2a2ad2739cb8a08e4fca97d6d08cd635d8333b7/ko/ko_KR/kss/medium/",
+        "ko_KR-kss-medium.onnx",
+        "4c734a734ae97d708ef94f147ad920d92b625a8a195b2c045ab3064c29ee0281",
+        "e48e17b31111ab49e1f2f22cd93954fb0cfdd22a5df338673ef776fd4d4d6508",
+    ),
 }
 VOICE_OPTIONS = {
-    "lessac": {"gender": "female", "label": "Lessac", "model": "lessac", "speaker_id": None},
-    "slt": {"gender": "female", "label": "SLT", "model": "arctic", "speaker_id": 2},
-    "bdl": {"gender": "male", "label": "BDL", "model": "arctic", "speaker_id": 7},
-    "rms": {"gender": "male", "label": "RMS", "model": "arctic", "speaker_id": 1},
-}
-EFFECTS = {
-    "none": "원음",
-    "metallic": "금속음",
-    "robot": "로봇 음성",
-    "echo": "메아리",
+    "lessac": {"lang": "en", "gender": "female", "label": "Lessac", "model": "lessac", "speaker_id": None},
+    "slt": {"lang": "en", "gender": "female", "label": "SLT", "model": "arctic", "speaker_id": 2},
+    "bdl": {"lang": "en", "gender": "male", "label": "BDL", "model": "arctic", "speaker_id": 7},
+    "rms": {"lang": "en", "gender": "male", "label": "RMS", "model": "arctic", "speaker_id": 1},
+    "huayan": {"lang": "zh", "gender": "female", "label": "华妍", "model": "huayan", "speaker_id": None},
+    "kss": {"lang": "ko", "gender": "female", "label": "KSS", "model": "kss", "speaker_id": None},
 }
 
 
@@ -105,32 +121,48 @@ def apply_audio_effect(audio, effect):
 
 @tts_blueprint.get("/tts")
 def tts_page():
-    return render_template("tts.html", voices=VOICE_OPTIONS, default_voice=DEFAULT_VOICE, effects=EFFECTS)
+    lang = request.args.get("lang", "ko")
+    if lang not in LOCALES:
+        lang = "ko"
+    voices = {voice_id: voice for voice_id, voice in VOICE_OPTIONS.items() if voice["lang"] == lang}
+    return render_template(
+        "tts.html",
+        lang=lang,
+        ui=LOCALES[lang],
+        languages=LANGUAGE_NAMES,
+        voices=voices,
+        show_gender=len({voice["gender"] for voice in voices.values()}) > 1,
+        default_voice=DEFAULT_VOICES[lang],
+    )
 
 
 @tts_blueprint.post("/api/tts")
 def tts():
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
-        return {"error": "JSON 객체로 text를 보내세요."}, 400
+        return {"error": ERRORS["ko"]["request"]}, 400
+    lang = data.get("lang", "en")
+    if not isinstance(lang, str) or lang not in LOCALES:
+        return {"error": ERRORS["ko"]["request"]}, 400
+    messages = ERRORS[lang if "lang" in data else "ko"]
     text = data.get("text")
     if not isinstance(text, str) or not text.strip() or len(text) > 300:
-        return {"error": "1~300자의 영어 문장을 입력하세요."}, 400
-    if not text.isascii() or not any(char.isalpha() for char in text):
-        return {"error": "기본 모델은 영어용입니다. 영문 문장으로 시험하세요."}, 400
+        return {"error": messages["text"]}, 400
+    if not SCRIPT_PATTERNS[lang].search(text):
+        return {"error": messages["script"]}, 400
     try:
         length_scale = float(data.get("length_scale", 1.0))
     except (TypeError, ValueError):
-        return {"error": "음성 길이 배율은 숫자여야 합니다."}, 400
+        return {"error": messages["speed"]}, 400
     if length_scale not in (0.8, 1.0, 1.25):
-        return {"error": "배율은 0.8, 1.0, 1.25 중 하나입니다."}, 400
-    voice_id = data.get("voice", DEFAULT_VOICE)
-    if not isinstance(voice_id, str) or voice_id not in VOICE_OPTIONS:
-        return {"error": "목록에서 음색을 선택하세요."}, 400
+        return {"error": messages["speed"]}, 400
+    voice_id = data.get("voice", DEFAULT_VOICES[lang])
+    choice = VOICE_OPTIONS.get(voice_id) if isinstance(voice_id, str) else None
+    if choice is None or choice["lang"] != lang:
+        return {"error": messages["voice"]}, 400
     effect = data.get("effect", "none")
-    if not isinstance(effect, str) or effect not in EFFECTS:
-        return {"error": "목록에서 음성 효과를 선택하세요."}, 400
-    choice = VOICE_OPTIONS[voice_id]
+    if not isinstance(effect, str) or effect not in LOCALES[lang]["effects"]:
+        return {"error": messages["effect"]}, 400
     model_name = choice["model"]
     custom_model = os.environ.get("TTS_MODEL") if model_name == "lessac" else None
     model_path = Path(custom_model) if custom_model is not None else MODEL_DIR / MODELS[model_name][1]
@@ -138,21 +170,21 @@ def tts():
         from piper import PiperVoice, SynthesisConfig
     except ImportError:
         current_app.logger.exception("Piper를 불러오지 못했습니다")
-        return {"error": "음성 합성 패키지를 불러오지 못했습니다."}, 503
+        return {"error": messages["model"]}, 503
     if not voice_lock.acquire(blocking=False):
-        return {"error": "다른 음성을 만드는 중입니다. 잠시 뒤 다시 시도하세요."}, 429
+        return {"error": messages["busy"]}, 429
     started = perf_counter()
     try:
         global loaded_model, voice
         if model_path != loaded_model:
             if not model_path.is_file() or not Path(f"{model_path}.json").is_file():
                 if os.environ.get("RENDER") != "true" or custom_model is not None:
-                    return {"error": "Piper 모델과 설정 파일을 models 폴더에 준비하세요."}, 503
+                    return {"error": messages["model"]}, 503
                 try:
                     download_model(model_name)
                 except (OSError, ValueError):
                     current_app.logger.exception("Piper 모델을 다운로드하지 못했습니다")
-                    return {"error": "음성 모델을 준비하지 못했습니다. 잠시 뒤 다시 시도하세요."}, 503
+                    return {"error": messages["model"]}, 503
             # 무료 인스턴스에서는 한 번에 모델 하나만 메모리에 올립니다.
             loaded_model = None
             voice = None
@@ -171,11 +203,12 @@ def tts():
         response = send_file(buffer, mimetype="audio/wav", download_name="speech.wav", max_age=0)
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Voice"] = voice_id
+        response.headers["Content-Language"] = lang
         response.headers["X-Audio-Effect"] = effect
         response.headers["X-Processing-Ms"] = f"{(perf_counter() - started) * 1000:.1f}"
         return response
     except Exception:
         current_app.logger.exception("TTS 생성 실패")
-        return {"error": "음성을 만들지 못했습니다. 서버 터미널에서 오류를 확인하세요."}, 500
+        return {"error": messages["generate"]}, 500
     finally:
         voice_lock.release()

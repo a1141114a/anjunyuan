@@ -52,11 +52,11 @@ Blur 커널이 커질수록 계산량이 증가했습니다. 큰 사진은 긴 �
 
 Flask 테스트 클라이언트에서 파일 누락/잘못된 옵션 `400`, 5 MiB 초과 `413`, 없는 경로 `404`, 정상 PNG 디코딩 및 크기 제한을 확인했습니다. 업로드와 결과는 메모리에서 처리하며 서버 파일로 저장하지 않습니다.
 
-## Task 2 · 캠퍼스 영어 안내
+## Task 2 · 캠퍼스 다국어 음성 안내
 
-용도는 캠퍼스 방문자에게 세 장소를 짧은 영어 문장으로 소개하는 것입니다. `POST /api/tts`에 JSON `{ "text": "...", "length_scale": 1.0, "voice": "slt" }`을 전송합니다. `voice`를 생략하면 기본 음색인 `lessac`을 사용합니다. Flask의 Piper가 실제 음성을 만들고 `200 audio/wav`를 반환합니다. 브라우저가 WAV를 디코딩해 파형과 음성 길이, 크기를 표시합니다. 브라우저 자체 음성 합성이나 미리 녹음한 파일을 사용하지 않습니다.
+캠퍼스 방문자에게 세 장소를 한국어, 중국어, 영어로 소개합니다. 페이지 상단에서 언어를 바꾸면 화면 문구와 예시 문장, 음성 모델이 함께 바뀝니다. `POST /api/tts`에 JSON `{ "text": "...", "lang": "en", "length_scale": 1.0, "voice": "slt" }`을 전송합니다. 기존 요청에서 `lang`을 생략하면 영어(기본 음색 `lessac`)를 사용합니다. Flask의 Piper가 WAV를 생성하고 웹 페이지가 파형과 음성 길이, 크기를 표시합니다.
 
-여성 음색은 Lessac과 SLT, 남성 음색은 BDL과 RMS입니다. Lessac은 `en_US-lessac-low` 모델을 사용하고 SLT, BDL, RMS는 `en_US-arctic-medium`의 서로 다른 화자를 사용합니다. Render는 각 모델을 처음 사용할 때 내려받고 체크섬을 확인합니다. 무료 인스턴스가 다시 시작된 뒤에는 모델 준비 시간이 추가될 수 있습니다.
+영어(`en`)는 여성 음색 Lessac, SLT와 남성 음색 BDL, RMS를 제공합니다. 중국어(`zh`)는 [Huayan](https://huggingface.co/rhasspy/piper-voices/blob/main/zh/zh_CN/huayan/x_low/MODEL_CARD), 한국어(`ko`)는 [KSS](https://huggingface.co/rhasspy/piper-voices/blob/main/ko/ko_KR/kss/medium/MODEL_CARD)를 사용합니다. Render는 각 모델을 처음 사용할 때 내려받고 체크섬을 확인합니다. 무료 인스턴스가 다시 시작된 뒤에는 모델 준비 시간이 추가될 수 있습니다.
 
 음색과 읽기 속도를 선택한 뒤 원음, 금속음, 로봇 음성, 메아리를 적용할 수 있습니다. API의 `effect` 값은 `none`(기본값), `metallic`, `robot`, `echo`입니다. 선택한 효과가 반영된 WAV를 브라우저에서 재생하거나 내려받을 수 있습니다.
 
@@ -98,11 +98,13 @@ python -m flask --app app run --debug --port 5000
 python -m pip install -r requirements-tts.txt
 python -m piper.download_voices en_US-lessac-low --download-dir models
 python -m piper.download_voices en_US-arctic-medium --download-dir models
+python -m piper.download_voices zh_CN-huayan-x_low --download-dir models
+python -m piper.download_voices ko_KR-kss-medium --download-dir models
 python -m flask --app tts_app run --debug --port 5000
 ```
 
-http://127.0.0.1:5000/tts 를 엽니다. 기본 모델은 영어용입니다.
-영어 문장을 보내면 서버가 WAV를 만들고 브라우저가 파형, 서버 생성 시간, 음성 길이와 파일 크기를 표시합니다.
+http://127.0.0.1:5000/tts 를 열고 한국어, 중국어 또는 영어를 선택합니다.
+문장을 보내면 서버가 WAV를 만들고 브라우저가 파형, 서버 생성 시간, 음성 길이와 파일 크기를 표시합니다.
 실습실에 스피커가 없어도 파형으로 결과를 확인할 수 있습니다. 재생과 다운로드는 선택 기능입니다.
 온라인에서는 같은 Render 서비스의 `/tts`에 접속합니다.
 모델은 직접 내려받으며 이 배포 파일에는 포함하지 않습니다.
