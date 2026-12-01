@@ -9,7 +9,7 @@
 <body><main>
 <header><p class="eyebrow">MY CAMPUS MUSEUM · WP WEEK 06</p><h1>캠퍼스 사진 실험실</h1>
 <p>캠퍼스의 모습을 흑백·흐림·윤곽선으로 비교해 보세요. 브라우저는 사진과 옵션을 보내고, Flask 서버의 OpenCV가 픽셀을 계산합니다.</p>
-<p><a href="/hello?name=구름">URL로 인사 요청하기</a></p></header>
+<p><a href="/hello?name=구름">URL로 인사 요청하기</a> · <a href="{{ url_for('speech.tts_page') }}">캠퍼스 영어 음성 안내</a></p></header>
 <section>
 <form id="image-form" action="/api/process" method="post" enctype="multipart/form-data">
 <fieldset id="controls">

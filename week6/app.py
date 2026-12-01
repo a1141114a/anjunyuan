@@ -13,7 +13,10 @@ from PIL import Image, UnidentifiedImageError
 from flask import Flask, render_template, request, send_file
 from werkzeug.exceptions import RequestEntityTooLarge
 
+from tts_routes import tts_blueprint
+
 app = Flask(__name__)
+app.register_blueprint(tts_blueprint)
 app.config["MAX_CONTENT_LENGTH"] = 6 * 1024 * 1024  # multipart 본문 전체 6 MiB
 cv2.setNumThreads(1)
 
