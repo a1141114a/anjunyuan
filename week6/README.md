@@ -54,9 +54,9 @@ Flask 테스트 클라이언트에서 파일 누락/잘못된 옵션 `400`, 5 Mi
 
 ## Task 2 · 캠퍼스 영어 안내
 
-용도는 캠퍼스 방문자에게 세 장소를 짧은 영어 문장으로 소개하는 것입니다. `POST /api/tts`에 JSON `{ "text": "...", "length_scale": 1.0 }`을 전송합니다. Flask의 Piper가 실제 음성을 만들고 `200 audio/wav`를 반환합니다. 브라우저가 WAV를 디코딩해 파형과 음성 길이, 크기를 표시합니다. 브라우저 자체 음성 합성이나 미리 녹음한 파일을 사용하지 않습니다.
+용도는 캠퍼스 방문자에게 세 장소를 짧은 영어 문장으로 소개하는 것입니다. `POST /api/tts`에 JSON `{ "text": "...", "length_scale": 1.0, "voice": "slt" }`을 전송합니다. `voice`를 생략하면 기본 음색인 `lessac`을 사용합니다. Flask의 Piper가 실제 음성을 만들고 `200 audio/wav`를 반환합니다. 브라우저가 WAV를 디코딩해 파형과 음성 길이, 크기를 표시합니다. 브라우저 자체 음성 합성이나 미리 녹음한 파일을 사용하지 않습니다.
 
-모델은 영어용 `en_US-lessac-low`입니다. 로컬에서는 모델과 설정 파일을 직접 내려받습니다. Render에서는 첫 음성 요청에 모델을 내려받고 체크섬을 확인한 뒤 재사용합니다. 무료 인스턴스가 다시 시작된 뒤 첫 요청에는 모델 준비 시간이 추가될 수 있습니다.
+여성 음색은 Lessac과 SLT, 남성 음색은 BDL과 RMS입니다. Lessac은 `en_US-lessac-low` 모델을 사용하고 SLT, BDL, RMS는 `en_US-arctic-medium`의 서로 다른 화자를 사용합니다. Render는 각 모델을 처음 사용할 때 내려받고 체크섬을 확인합니다. 무료 인스턴스가 다시 시작된 뒤에는 모델 준비 시간이 추가될 수 있습니다.
 
 | 브라우저에서 확인한 문장 | 서버 생성 ms | 음성 길이 s | WAV KiB |
 |---|---:|---:|---:|
@@ -95,6 +95,7 @@ python -m flask --app app run --debug --port 5000
 ```sh
 python -m pip install -r requirements-tts.txt
 python -m piper.download_voices en_US-lessac-low --download-dir models
+python -m piper.download_voices en_US-arctic-medium --download-dir models
 python -m flask --app tts_app run --debug --port 5000
 ```
 

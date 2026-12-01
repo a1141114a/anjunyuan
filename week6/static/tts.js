@@ -7,6 +7,23 @@ const result = document.querySelector("#tts-result");
 const canvas = document.querySelector("#waveform");
 const audio = document.querySelector("#audio");
 const download = document.querySelector("#wav-download");
+const genderSelect = document.querySelector("#voice-gender");
+const voiceSelect = document.querySelector("#voice");
+const voiceOptions = Array.from(voiceSelect.options);
+const lastVoiceByGender = new Map();
+
+function updateVoiceOptions() {
+  const gender = genderSelect.value;
+  const options = voiceOptions.filter((option) => option.dataset.gender === gender);
+  voiceSelect.replaceChildren(...options);
+  voiceSelect.value = lastVoiceByGender.get(gender) || options[0].value;
+}
+
+updateVoiceOptions();
+genderSelect.addEventListener("change", updateVoiceOptions);
+voiceSelect.addEventListener("change", () => {
+  lastVoiceByGender.set(genderSelect.value, voiceSelect.value);
+});
 
 document.querySelectorAll("[data-guide]").forEach((button) => {
   button.addEventListener("click", () => {
@@ -62,8 +79,11 @@ form.addEventListener("submit", async function (event) {
   event.preventDefault();
   const data = {
     text: document.querySelector("#text").value,
+    voice: voiceSelect.value,
     length_scale: Number(document.querySelector("#length-scale").value)
   };
+  const voiceLabel = genderSelect.selectedOptions[0].textContent + " · " +
+    voiceSelect.selectedOptions[0].textContent;
   audio.pause();
   audio.removeAttribute("src");
   audio.load();
@@ -108,6 +128,7 @@ form.addEventListener("submit", async function (event) {
       (response.headers.get("X-Processing-Ms") || "측정 불가") + " ms";
     document.querySelector("#tts-duration").textContent = buffer.duration.toFixed(2) + "초";
     document.querySelector("#tts-size").textContent = (blob.size / 1024).toFixed(1) + " KiB";
+    document.querySelector("#tts-result-voice").textContent = voiceLabel;
     result.hidden = false;
     decodedAudio = buffer;
     drawWaveform(buffer);
