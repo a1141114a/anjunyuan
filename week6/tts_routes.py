@@ -10,6 +10,7 @@ from urllib.request import urlopen
 import os
 import wave
 
+import numpy as np
 from flask import Blueprint, current_app, render_template, request, send_file
 
 tts_blueprint = Blueprint("speech", __name__)
@@ -39,6 +40,12 @@ VOICE_OPTIONS = {
     "bdl": {"gender": "male", "label": "BDL", "model": "arctic", "speaker_id": 7},
     "rms": {"gender": "male", "label": "RMS", "model": "arctic", "speaker_id": 1},
 }
+EFFECTS = {
+    "none": "원음",
+    "metallic": "금속음",
+    "robot": "로봇 음성",
+    "echo": "메아리",
+}
 
 
 def download_model(model_name):
@@ -64,9 +71,41 @@ def download_model(model_name):
                 temp_path.unlink(missing_ok=True)
 
 
+def apply_audio_effect(audio, effect):
+    with wave.open(audio, "rb") as source:
+        params = source.getparams()
+        samples = np.frombuffer(source.readframes(params.nframes), dtype="<i2").astype(np.float32)
+    samples /= 32768
+
+    if effect == "metallic":
+        time = np.arange(samples.size) / params.framerate
+        carrier = 0.65 * np.cos(2 * np.pi * 93 * time) + 0.35 * np.cos(2 * np.pi * 147 * time)
+        processed = samples * (0.55 + 0.45 * carrier)
+    elif effect == "robot":
+        indices = np.arange(samples.size)
+        hold = max(1, params.framerate // 3200)
+        stepped = np.rint(samples[indices - indices % hold] * 64) / 64
+        phase = 2 * np.pi * 42 * indices / params.framerate
+        processed = 0.38 * samples + 0.62 * stepped * np.sign(np.sin(phase))
+    else:
+        delay = round(params.framerate * 0.14)
+        processed = np.zeros(samples.size + 2 * delay, dtype=np.float32)
+        processed[:samples.size] = 0.70 * samples
+        processed[delay:delay + samples.size] += 0.21 * samples
+        processed[2 * delay:] += 0.09 * samples
+
+    pcm = np.clip(np.rint(processed * 32768), -32768, 32767).astype("<i2")
+    result = BytesIO()
+    with wave.open(result, "wb") as output:
+        output.setparams(params)
+        output.writeframes(pcm.tobytes())
+    result.seek(0)
+    return result
+
+
 @tts_blueprint.get("/tts")
 def tts_page():
-    return render_template("tts.html", voices=VOICE_OPTIONS, default_voice=DEFAULT_VOICE)
+    return render_template("tts.html", voices=VOICE_OPTIONS, default_voice=DEFAULT_VOICE, effects=EFFECTS)
 
 
 @tts_blueprint.post("/api/tts")
@@ -88,6 +127,9 @@ def tts():
     voice_id = data.get("voice", DEFAULT_VOICE)
     if not isinstance(voice_id, str) or voice_id not in VOICE_OPTIONS:
         return {"error": "목록에서 음색을 선택하세요."}, 400
+    effect = data.get("effect", "none")
+    if not isinstance(effect, str) or effect not in EFFECTS:
+        return {"error": "목록에서 음성 효과를 선택하세요."}, 400
     choice = VOICE_OPTIONS[voice_id]
     model_name = choice["model"]
     custom_model = os.environ.get("TTS_MODEL") if model_name == "lessac" else None
@@ -124,9 +166,12 @@ def tts():
                 syn_config=SynthesisConfig(length_scale=length_scale, speaker_id=choice["speaker_id"]),
             )
         buffer.seek(0)
+        if effect != "none":
+            buffer = apply_audio_effect(buffer, effect)
         response = send_file(buffer, mimetype="audio/wav", download_name="speech.wav", max_age=0)
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Voice"] = voice_id
+        response.headers["X-Audio-Effect"] = effect
         response.headers["X-Processing-Ms"] = f"{(perf_counter() - started) * 1000:.1f}"
         return response
     except Exception:

@@ -9,6 +9,7 @@ const audio = document.querySelector("#audio");
 const download = document.querySelector("#wav-download");
 const genderSelect = document.querySelector("#voice-gender");
 const voiceSelect = document.querySelector("#voice");
+const effectSelect = document.querySelector("#audio-effect");
 const voiceOptions = Array.from(voiceSelect.options);
 const lastVoiceByGender = new Map();
 
@@ -80,10 +81,12 @@ form.addEventListener("submit", async function (event) {
   const data = {
     text: document.querySelector("#text").value,
     voice: voiceSelect.value,
+    effect: effectSelect.value,
     length_scale: Number(document.querySelector("#length-scale").value)
   };
   const voiceLabel = genderSelect.selectedOptions[0].textContent + " · " +
-    voiceSelect.selectedOptions[0].textContent;
+    voiceSelect.selectedOptions[0].textContent + " · " +
+    effectSelect.selectedOptions[0].textContent;
   audio.pause();
   audio.removeAttribute("src");
   audio.load();

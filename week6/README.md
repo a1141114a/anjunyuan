@@ -58,6 +58,8 @@ Flask 테스트 클라이언트에서 파일 누락/잘못된 옵션 `400`, 5 Mi
 
 여성 음색은 Lessac과 SLT, 남성 음색은 BDL과 RMS입니다. Lessac은 `en_US-lessac-low` 모델을 사용하고 SLT, BDL, RMS는 `en_US-arctic-medium`의 서로 다른 화자를 사용합니다. Render는 각 모델을 처음 사용할 때 내려받고 체크섬을 확인합니다. 무료 인스턴스가 다시 시작된 뒤에는 모델 준비 시간이 추가될 수 있습니다.
 
+음색과 읽기 속도를 선택한 뒤 원음, 금속음, 로봇 음성, 메아리를 적용할 수 있습니다. API의 `effect` 값은 `none`(기본값), `metallic`, `robot`, `echo`입니다. 선택한 효과가 반영된 WAV를 브라우저에서 재생하거나 내려받을 수 있습니다.
+
 | 브라우저에서 확인한 문장 | 서버 생성 ms | 음성 길이 s | WAV KiB |
 |---|---:|---:|---:|
 |Welcome to Veritas Hall and the central library. Take a quiet moment to read and explore.|2270.4|5.38|168.0|
